@@ -12,6 +12,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prependToGroup('api', \App\Http\Middleware\FeatureSwitchMiddleware::class);
+
         $middleware->alias([
             'auth.jwt' => \App\Http\Middleware\JWTAuthentication::class,
             'admin' => \App\Http\Middleware\AdminMiddleware::class,

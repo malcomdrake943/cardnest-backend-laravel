@@ -709,29 +709,47 @@ class InternalController extends Controller
         $merchantId = $request->input('merchant_id');
         $sessionIds = array_values(array_unique(array_filter(
             (array) $request->input('session_ids', []),
-            fn ($id) => is_string($id) && trim($id) !== ''
+            fn($id) => is_string($id) && trim($id) !== ''
         )));
 
-        if (!$merchantId || empty($sessionIds)) {
+        if (empty($sessionIds)) {
             return response()->json([
                 'status' => true,
                 'data' => [],
             ], 200);
         }
 
-        $records = DeviceInfo::where('merchant_id', $merchantId)
-            ->whereIn('session_id', $sessionIds)
+        $query = DeviceInfo::whereIn('session_id', $sessionIds);
+        if (is_string($merchantId) && trim($merchantId) !== '') {
+            $query->orderByRaw('CASE WHEN merchant_id = ? THEN 0 ELSE 1 END', [$merchantId]);
+        }
+
+        $records = $query
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc')
             ->get()
             ->unique('session_id')
             ->values();
 
-        $data = $records->map(function (DeviceInfo $info) {
-            $device = is_array($info->device) ? $info->device : [];
-            $network = is_array($info->network) ? $info->network : [];
-            $rawSims = is_array($info->sims) ? $info->sims : [];
-            $location = is_array($info->location) ? $info->location : [];
+        $decodeJson = function ($value): array {
+            if (is_array($value)) {
+                return $value;
+            }
+            if (is_string($value)) {
+                $decoded = json_decode($value, true);
+                if (is_string($decoded)) {
+                    $decoded = json_decode($decoded, true);
+                }
+                return is_array($decoded) ? $decoded : [];
+            }
+            return [];
+        };
+
+        $data = $records->map(function (DeviceInfo $info) use ($decodeJson) {
+            $device = $decodeJson($info->device);
+            $network = $decodeJson($info->network);
+            $rawSims = $decodeJson($info->sims);
+            $location = $decodeJson($info->location);
 
             $simItems = array_is_list($rawSims) ? $rawSims : (empty($rawSims) ? [] : [$rawSims]);
             $sims = array_values(array_map(function ($sim) {

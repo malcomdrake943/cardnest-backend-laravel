@@ -440,6 +440,8 @@ class SuperAdminController extends Controller
         $failureCount = $scans->where('status', 'failed')->count();
         $totalScans = $successCount + $failureCount;
 
+        \App\Services\DeviceInfoEnricher::attachToScans($scans, $merchantId);
+
         $responseMessage = $isFallback
             ? "No scans in the last {$days} days. Showing the most recent scans."
             : 'Merchant card scans retrieved successfully';

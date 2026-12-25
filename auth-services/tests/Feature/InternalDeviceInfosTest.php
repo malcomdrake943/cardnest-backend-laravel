@@ -211,4 +211,110 @@ class InternalDeviceInfosTest extends TestCase
                 'data' => [],
             ]);
     }
+
+    public function test_matches_device_info_by_session_id_even_when_merchant_id_differs(): void
+    {
+        DeviceInfo::create([
+            'device_id' => '550e8400-e29b-41d4-a716-446655440000',
+            'merchant_id' => 'mer000150',
+            'session_id' => 'session_1798096928438',
+            'device' => [
+                'brand' => 'Samsung',
+                'model' => 'Galaxy S23',
+                'device' => 'coral',
+                'sdkInt' => 33,
+                'buildId' => 'QQ3A.200805.001',
+                'product' => 'coral',
+                'release' => '13',
+                'bootCount' => 12,
+                'manufacturer' => 'Samsung',
+                'securityPatch' => '2023-08-01',
+                'buildFingerprint' => 'samsung/coral/coral:10/QQ3A.200805.001/6578210:user/release-keys',
+            ],
+            'network' => [
+                'dns' => ['8.8.8.8', '8.8.4.4'],
+                'ipv4' => ['192.168.1.105'],
+                'ipv6' => ['2001:0db8:85a3:0000:0000:8a2e:0370:7334'],
+                'activeTransports' => ['WIFI', 'VPN'],
+            ],
+            'sims' => [
+                [
+                    'sim' => 'READY',
+                    'mccmmc' => '310410',
+                    'simType' => 'LTE',
+                    'carrierId' => 143,
+                    'subscriptionId' => 1,
+                ],
+            ],
+            'location' => [
+                'lat' => 37.7749,
+                'lng' => -122.4194,
+            ],
+        ]);
+
+        // When both different-merchant (newer) and same-merchant (older) exist, same-merchant wins.
+        DeviceInfo::create([
+            'device_id' => 'dev_same_merchant',
+            'merchant_id' => 'G5536942984B2978',
+            'session_id' => 'session_priority',
+            'device' => ['brand' => 'PriorityBrand'],
+            'network' => [],
+            'sims' => [],
+            'location' => [],
+        ]);
+        DeviceInfo::create([
+            'device_id' => 'dev_other_merchant_newer',
+            'merchant_id' => 'mer999',
+            'session_id' => 'session_priority',
+            'device' => ['brand' => 'OtherBrand'],
+            'network' => [],
+            'sims' => [],
+            'location' => [],
+        ]);
+
+        $response = $this->withHeader('X-Internal-Service-Token', 'test-internal-token')
+            ->postJson('/api/internal/device-infos', [
+                'merchant_id' => 'G5536942984B2978',
+                'session_ids' => ['session_1798096928438', 'session_priority'],
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonCount(2, 'data');
+
+        $bySession = collect($response->json('data'))->keyBy('session_id');
+
+        $this->assertEquals([
+            'session_id' => 'session_1798096928438',
+            'device_id' => '550e8400-e29b-41d4-a716-446655440000',
+            'device' => [
+                'brand' => 'Samsung',
+                'bootCount' => 12,
+                'model' => 'Galaxy S23',
+                'manufacturer' => 'Samsung',
+                'release' => '13',
+            ],
+            'network' => [
+                'activeTransport' => ['WIFI', 'VPN'],
+                'dns' => ['8.8.8.8', '8.8.4.4'],
+                'ipv4' => ['192.168.1.105'],
+                'ipv6' => ['2001:0db8:85a3:0000:0000:8a2e:0370:7334'],
+            ],
+            'sims' => [
+                [
+                    'carrierName' => null,
+                    'countryIso' => null,
+                    'mcc' => '310',
+                ],
+            ],
+            'location' => [
+                'latitude' => 37.7749,
+                'longitude' => -122.4194,
+                'timestamp' => null,
+            ],
+        ], $bySession->get('session_1798096928438'));
+
+        $this->assertSame('dev_same_merchant', $bySession->get('session_priority')['device_id']);
+        $this->assertSame('PriorityBrand', $bySession->get('session_priority')['device']['brand']);
+    }
 }

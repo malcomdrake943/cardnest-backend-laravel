@@ -22,11 +22,13 @@ class GetCardScansDeviceInfoTest extends TestCase
         ]);
 
         Schema::dropIfExists('scans');
+        Schema::dropIfExists('scan_sessions');
         Schema::dropIfExists('subscriptions');
         Schema::dropIfExists('packages');
 
         (require database_path('migrations/2026_05_08_085710_create_packages_table.php'))->up();
         (require database_path('migrations/2026_05_08_085720_create_subscriptions_table.php'))->up();
+        (require database_path('migrations/2026_05_13_105200_create_scan_sessions_table.php'))->up();
         (require database_path('migrations/2026_05_13_105219_create_scans_table.php'))->up();
 
         $package = Package::create([
@@ -224,5 +226,100 @@ class GetCardScansDeviceInfoTest extends TestCase
             ->assertJsonPath('data.0.device_info', null);
 
         Http::assertNotSent(fn (ClientRequest $request) => str_contains($request->url(), '/api/internal/device-infos'));
+    }
+
+    public function test_superadmin_scan_detail_attaches_device_info_to_each_scan(): void
+    {
+        Scan::create([
+            'user_id' => '42',
+            'merchant_id' => 'MCH_001',
+            'card_number_masked' => '411111******1111',
+            'status' => 'success',
+            'scan_id' => 'sa_scan_1',
+            'session_id' => 'sess_1',
+        ]);
+        Scan::create([
+            'user_id' => '42',
+            'merchant_id' => 'MCH_001',
+            'card_number_masked' => '424242******4242',
+            'status' => 'failed',
+            'scan_id' => 'sa_scan_2',
+            'session_id' => 'sess_2',
+        ]);
+
+        $deviceRecord = [
+            'session_id' => 'sess_1',
+            'device_id' => 'dev_sa_1',
+            'device' => [
+                'brand' => 'Samsung',
+                'bootCount' => 12,
+                'model' => 'Galaxy S23',
+                'manufacturer' => 'Samsung',
+                'release' => '13',
+            ],
+            'network' => [
+                'activeTransport' => ['WIFI', 'VPN'],
+                'dns' => ['8.8.8.8'],
+                'ipv4' => ['192.168.1.105'],
+                'ipv6' => [],
+            ],
+            'sims' => [
+                [
+                    'carrierName' => null,
+                    'countryIso' => null,
+                    'mcc' => '310',
+                ],
+            ],
+            'location' => [
+                'latitude' => 37.7749,
+                'longitude' => -122.4194,
+                'timestamp' => null,
+            ],
+        ];
+
+        Http::fake([
+            'http://auth.local/api/internal/verify-user*' => Http::response([
+                'status' => true,
+                'data' => [
+                    'id' => 1,
+                    'merchant_id' => 'ADMIN_001',
+                    'role' => 'SUPER_ADMIN',
+                ],
+            ], 200),
+            'http://auth.local/api/internal/device-infos' => Http::response([
+                'status' => true,
+                'data' => [$deviceRecord],
+            ], 200),
+        ]);
+
+        $response = $this->withHeaders([
+            'X-User-ID' => '1',
+            'X-Merchant-ID' => 'ADMIN_001',
+            'X-User-Role' => 'SUPER_ADMIN',
+        ])->getJson('/api/superadmin/access-all-scans/MCH_001');
+
+        $response->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.total_scans', 2)
+            ->assertJsonPath('data.total_success', 1)
+            ->assertJsonPath('data.total_failure', 1);
+
+        $expectedNested = $deviceRecord;
+        unset($expectedNested['session_id']);
+
+        $byScan = collect($response->json('data.scans'))->keyBy('scan_id');
+        $this->assertEquals($expectedNested, $byScan->get('sa_scan_1')['device_info']);
+        $this->assertNull($byScan->get('sa_scan_2')['device_info']);
+
+        Http::assertSent(function (ClientRequest $request) {
+            if ($request->url() !== 'http://auth.local/api/internal/device-infos') {
+                return false;
+            }
+            $data = $request->data();
+            sort($data['session_ids']);
+            return $request->hasHeader('X-Internal-Service-Token', 'test-internal-token')
+                && $data['merchant_id'] === 'MCH_001'
+                && $data['session_ids'] === ['sess_1', 'sess_2'];
+        });
     }
 }

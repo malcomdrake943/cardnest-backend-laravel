@@ -532,10 +532,37 @@ class ScanController extends Controller
                 ? "No scans in the last {$days} days. Showing the most recent scans."
                 : 'Retrieve Card Scans record against merchant_id.';
 
+            $sessionIds = $scan->pluck('session_id')
+                ->filter(fn ($id) => is_string($id) && trim($id) !== '')
+                ->unique()
+                ->values()
+                ->all();
+
+            $deviceInfo = [];
+            if (!empty($sessionIds)) {
+                try {
+                    $authBaseUrl = rtrim((string) (config('services.internal.auth') ?: 'http://localhost:8001'), '/');
+                    $deviceResponse = Http::withHeaders([
+                        'X-Internal-Service-Token' => config('services.internal.token'),
+                        'Accept' => 'application/json',
+                    ])->timeout(5)->post($authBaseUrl . '/api/internal/device-infos', [
+                        'merchant_id' => $merchantId,
+                        'session_ids' => $sessionIds,
+                    ]);
+
+                    if ($deviceResponse->successful()) {
+                        $deviceInfo = $deviceResponse->json('data', []) ?? [];
+                    }
+                } catch (\Exception $e) {
+                    \Illuminate\Support\Facades\Log::warning('Failed to fetch device_info from Auth Service: ' . $e->getMessage());
+                }
+            }
+
             return response()->json([
                 'status' => true,
                 'message' => $responseMessage,
                 'data' => $scan,
+                'device_info' => $deviceInfo,
                 'is_fallback' => $isFallback
             ], 200);
         } else {

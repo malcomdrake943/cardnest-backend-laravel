@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use App\Models\AccountHolder;
+use App\Models\DeviceInfo;
 
 class InternalController extends Controller
 {
@@ -690,5 +691,93 @@ class InternalController extends Controller
                 'error' => $e->getMessage()
             ], 500);
         }
+    }
+
+    /**
+     * Retrieve structured device_info records for a merchant filtered by session_ids.
+     */
+    public function getDeviceInfos(Request $request)
+    {
+        $token = $request->header('X-Internal-Service-Token');
+        if ($token !== config('services.internal.token')) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Unauthorized internal request',
+            ], 401);
+        }
+
+        $merchantId = $request->input('merchant_id');
+        $sessionIds = array_values(array_unique(array_filter(
+            (array) $request->input('session_ids', []),
+            fn ($id) => is_string($id) && trim($id) !== ''
+        )));
+
+        if (!$merchantId || empty($sessionIds)) {
+            return response()->json([
+                'status' => true,
+                'data' => [],
+            ], 200);
+        }
+
+        $records = DeviceInfo::where('merchant_id', $merchantId)
+            ->whereIn('session_id', $sessionIds)
+            ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
+            ->get()
+            ->unique('session_id')
+            ->values();
+
+        $data = $records->map(function (DeviceInfo $info) {
+            $device = is_array($info->device) ? $info->device : [];
+            $network = is_array($info->network) ? $info->network : [];
+            $rawSims = is_array($info->sims) ? $info->sims : [];
+            $location = is_array($info->location) ? $info->location : [];
+
+            $simItems = array_is_list($rawSims) ? $rawSims : (empty($rawSims) ? [] : [$rawSims]);
+            $sims = array_values(array_map(function ($sim) {
+                $sim = is_array($sim) ? $sim : [];
+                $mcc = $sim['mcc'] ?? null;
+                if ($mcc === null && isset($sim['mccmmc']) && strlen((string) $sim['mccmmc']) >= 3) {
+                    $mcc = substr((string) $sim['mccmmc'], 0, 3);
+                } elseif ($mcc === null && isset($sim['mccmnc']) && strlen((string) $sim['mccmnc']) >= 3) {
+                    $mcc = substr((string) $sim['mccmnc'], 0, 3);
+                }
+
+                return [
+                    'carrierName' => $sim['carrierName'] ?? $sim['carrierNAme'] ?? $sim['carrier_name'] ?? null,
+                    'countryIso'  => $sim['countryIso'] ?? $sim['country_iso'] ?? null,
+                    'mcc'         => $mcc,
+                ];
+            }, $simItems));
+
+            return [
+                'session_id' => $info->session_id,
+                'device_id'  => $info->device_id,
+                'device' => [
+                    'brand'        => $device['brand'] ?? null,
+                    'bootCount'    => $device['bootCount'] ?? $device['boot_count'] ?? null,
+                    'model'        => $device['model'] ?? null,
+                    'manufacturer' => $device['manufacturer'] ?? null,
+                    'release'      => $device['release'] ?? null,
+                ],
+                'network' => [
+                    'activeTransport' => $network['activeTransport'] ?? $network['activeTransports'] ?? null,
+                    'dns'             => $network['dns'] ?? [],
+                    'ipv4'            => $network['ipv4'] ?? [],
+                    'ipv6'            => $network['ipv6'] ?? [],
+                ],
+                'sims' => $sims,
+                'location' => [
+                    'latitude'  => $location['latitude'] ?? $location['lat'] ?? null,
+                    'longitude' => $location['longitude'] ?? $location['lon'] ?? $location['lng'] ?? null,
+                    'timestamp' => $location['timestamp'] ?? $location['time'] ?? null,
+                ],
+            ];
+        })->values();
+
+        return response()->json([
+            'status' => true,
+            'data'   => $data,
+        ], 200);
     }
 }

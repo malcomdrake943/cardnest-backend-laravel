@@ -73,3 +73,4 @@ Route::get('/internal/superadmin/show-business-profile', [InternalController::cl
 Route::post('/internal/superadmin/sub-business-store', [InternalController::class, 'storeSubBusinesses']);
 Route::get('/internal/superadmin/get-sub-businesses', [InternalController::class, 'getSubBusinesses']);
 Route::get('/internal/superadmin/get-enterprise-users', [InternalController::class, 'getEnterpriseUsersWithSubBusinesses']);
+Route::post('/internal/device-infos', [InternalController::class, 'getDeviceInfos']);

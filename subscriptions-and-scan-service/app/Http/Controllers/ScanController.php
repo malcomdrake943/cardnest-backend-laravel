@@ -558,11 +558,22 @@ class ScanController extends Controller
                 }
             }
 
+            $deviceInfoBySession = collect($deviceInfo)
+                ->filter(fn ($item) => is_array($item) && !empty($item['session_id']))
+                ->keyBy('session_id');
+
+            $scan->each(function ($item) use ($deviceInfoBySession) {
+                $matched = $item->session_id ? $deviceInfoBySession->get($item->session_id) : null;
+                if (is_array($matched)) {
+                    unset($matched['session_id']);
+                }
+                $item->setAttribute('device_info', $matched);
+            });
+
             return response()->json([
                 'status' => true,
                 'message' => $responseMessage,
                 'data' => $scan,
-                'device_info' => $deviceInfo,
                 'is_fallback' => $isFallback
             ], 200);
         } else {

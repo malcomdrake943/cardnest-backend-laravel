@@ -24,6 +24,9 @@ Route::post('scan/getEncryptedData', [GatewayController::class, 'proxyToSubscrip
 Route::any('getmerchantscanInfo', [GatewayController::class, 'proxyToSubscriptionsService']);
 Route::any('updateMerchantScanInfo', [GatewayController::class, 'proxyToSubscriptionsService']);
 
+// Merchant Blocked IPv4 routes (public, must precede merchant/{any?} fallback)
+Route::match(['get', 'post'], 'merchant/blocked-ips', [GatewayController::class, 'proxyToAuthService']);
+
 
 // Protected routes (require JWT verification)
 Route::middleware(['auth.jwt'])->group(function () {

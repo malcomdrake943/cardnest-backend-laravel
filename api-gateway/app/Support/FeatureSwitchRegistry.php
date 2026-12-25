@@ -365,6 +365,18 @@ class FeatureSwitchRegistry
                         'route' => '/api/user/{merchantId}/details',
                     ],
                     [
+                        'key' => 'dev.save_blocked_ip',
+                        'label' => 'Save Merchant IPv4 Address',
+                        'method' => 'POST',
+                        'route' => '/api/merchant/blocked-ips',
+                    ],
+                    [
+                        'key' => 'dev.get_blocked_ips',
+                        'label' => 'Get Merchant IPv4 Address(es)',
+                        'method' => 'GET',
+                        'route' => '/api/merchant/blocked-ips',
+                    ],
+                    [
                         'key' => 'dev.merchant_other',
                         'label' => 'Other Merchant Routes (Catch-All)',
                         'method' => 'ANY',
@@ -513,6 +525,8 @@ class FeatureSwitchRegistry
             ['group' => 'devices_locations_ips', 'endpoint' => 'dev.get_merchant_locations', 'methods' => ['GET', 'HEAD'], 'pattern' => '#^api/location/merchant/[^/]+$#'],
             ['group' => 'devices_locations_ips', 'endpoint' => 'dev.get_all_locations', 'methods' => ['GET', 'HEAD'], 'pattern' => '#^api/locations$#'],
             ['group' => 'devices_locations_ips', 'endpoint' => 'dev.user_details', 'methods' => ['GET', 'HEAD'], 'pattern' => '#^api/user/[^/]+/details$#'],
+            ['group' => 'devices_locations_ips', 'endpoint' => 'dev.save_blocked_ip', 'methods' => ['POST'], 'pattern' => '#^api/merchant/blocked-ips$#'],
+            ['group' => 'devices_locations_ips', 'endpoint' => 'dev.get_blocked_ips', 'methods' => ['GET', 'HEAD'], 'pattern' => '#^api/merchant/blocked-ips$#'],
             ['group' => 'devices_locations_ips', 'endpoint' => 'dev.merchant_other', 'methods' => ['*'], 'pattern' => '#^api/merchant(/.*)?$#'],
 
             // 9. Super Admin Endpoints

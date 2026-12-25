@@ -28,6 +28,8 @@ Route::get('/location/merchant/{merchantId}', [MerchantLocationController::class
 Route::get('/locations', [MerchantLocationController::class, 'getAll']);
 
 // BLOCKED IPs ROUTES
+Route::get('/merchant/blocked-ips', [MerchantBlockedIpController::class, 'getIpv4']);
+Route::post('/merchant/blocked-ips', [MerchantBlockedIpController::class, 'storeIpv4']);
 Route::get('/merchant/{merchantId}/blocked-ips', [MerchantBlockedIpController::class, 'index']);
 Route::post('/merchant/{merchantId}/blocked-ips', [MerchantBlockedIpController::class, 'store']);
 Route::delete('/merchant/{merchantId}/blocked-ips/{ipAddress}', [MerchantBlockedIpController::class, 'destroy']);

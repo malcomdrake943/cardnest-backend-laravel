@@ -315,4 +315,52 @@ class ControlPanelFeatureSwitchTest extends TestCase
         $this->postJson('/api/scan/token')->assertStatus(200);
         $this->assertCount(1, $history);
     }
+
+    public function test_merchant_blocked_ips_routes_are_public_proxy_to_auth_and_support_switches(): void
+    {
+        $getRoute = \Illuminate\Support\Facades\Route::getRoutes()->match(
+            \Illuminate\Http\Request::create('/api/merchant/blocked-ips', 'GET')
+        );
+        $this->assertSame(
+            GatewayController::class . '@proxyToAuthService',
+            ltrim($getRoute->getActionName(), '\\')
+        );
+
+        $postRoute = \Illuminate\Support\Facades\Route::getRoutes()->match(
+            \Illuminate\Http\Request::create('/api/merchant/blocked-ips', 'POST')
+        );
+        $this->assertSame(
+            GatewayController::class . '@proxyToAuthService',
+            ltrim($postRoute->getActionName(), '\\')
+        );
+
+        $history = [];
+        $mock = new MockHandler([
+            new GuzzleResponse(200, ['Content-Type' => 'application/json'], json_encode(['status' => true])),
+            new GuzzleResponse(200, ['Content-Type' => 'application/json'], json_encode(['status' => true])),
+            new GuzzleResponse(200, ['Content-Type' => 'application/json'], json_encode(['status' => true])),
+        ]);
+        $stack = HandlerStack::create($mock);
+        $stack->push(Middleware::history($history));
+        $this->app->instance(GatewayController::class, new GatewayController(new Client(['handler' => $stack])));
+
+        // Both succeed without JWT authentication
+        $this->getJson('/api/merchant/blocked-ips?merchant_id=MCH_001')->assertStatus(200);
+        $this->postJson('/api/merchant/blocked-ips', [
+            'merchant_id' => 'MCH_001',
+            'ipv4' => '192.168.1.10',
+        ])->assertStatus(200);
+        $this->assertCount(2, $history);
+
+        // Disabling dev.save_blocked_ip blocks POST with empty 503 while GET still forwards (200)
+        $service = new FeatureSwitchService();
+        $service->setEndpoint('dev.save_blocked_ip', false);
+
+        $blockedPost = $this->postJson('/api/merchant/blocked-ips');
+        $blockedPost->assertStatus(503);
+        $this->assertSame('', $blockedPost->getContent());
+
+        $this->getJson('/api/merchant/blocked-ips?merchant_id=MCH_001')->assertStatus(200);
+        $this->assertCount(3, $history);
+    }
 }

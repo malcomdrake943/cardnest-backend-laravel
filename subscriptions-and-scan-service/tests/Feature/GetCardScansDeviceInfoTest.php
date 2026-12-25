@@ -130,7 +130,15 @@ class GetCardScansDeviceInfoTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('status', true)
             ->assertJsonCount(3, 'data')
-            ->assertJsonPath('device_info', $expectedDeviceInfo);
+            ->assertJsonMissingPath('device_info');
+
+        $expectedNested = $expectedDeviceInfo[0];
+        unset($expectedNested['session_id']);
+
+        $byScan = collect($response->json('data'))->keyBy('scan_id');
+        $this->assertEquals($expectedNested, $byScan->get('scan_1')['device_info']);
+        $this->assertEquals($expectedNested, $byScan->get('scan_2')['device_info']);
+        $this->assertNull($byScan->get('scan_3')['device_info']);
 
         Http::assertSent(function (ClientRequest $request) {
             if ($request->url() !== 'http://auth.local/api/internal/device-infos') {
@@ -178,7 +186,8 @@ class GetCardScansDeviceInfoTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJsonPath('status', true)
-            ->assertJsonPath('device_info', []);
+            ->assertJsonMissingPath('device_info')
+            ->assertJsonPath('data.0.device_info', null);
     }
 
     public function test_get_card_scans_skips_device_info_call_when_scans_have_no_session_ids(): void
@@ -211,7 +220,8 @@ class GetCardScansDeviceInfoTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJsonPath('status', true)
-            ->assertJsonPath('device_info', []);
+            ->assertJsonMissingPath('device_info')
+            ->assertJsonPath('data.0.device_info', null);
 
         Http::assertNotSent(fn (ClientRequest $request) => str_contains($request->url(), '/api/internal/device-infos'));
     }
